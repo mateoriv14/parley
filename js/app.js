@@ -948,7 +948,7 @@ function screenProfile() {
 
       <section class="panel">
         <h2 class="h3">Correcteur IA</h2>
-        <p class="status ${AI.available ? "on" : ""}"><i></i>${AI.available ? "Connecté : corrections détaillées et conversation libre actives." : "Non connecté : l'appli fonctionne en mode guidé. Voir l'étape 4 du guide pour l'activer."}</p>
+        <p class="status ${AI.available ? "on" : ""}"><i></i>${AI.available ? "Connecté : corrections détaillées et conversation libre actives." : "Non connecté : l'appli fonctionne en mode guidé. Voir l'étape 7 du guide pour l'activer."}</p>
         <p class="status ${Speech.canListen ? "on" : ""}"><i></i>${Speech.canListen ? "Reconnaissance vocale disponible." : "Reconnaissance vocale indisponible : utilisez Chrome, Edge ou Safari."}</p>
       </section>
 
