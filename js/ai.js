@@ -1,0 +1,61 @@
+/* =========================================================
+   Parley — connexion au correcteur IA
+   L'appli appelle /api/chat (la fonction serveur dans /api).
+   Si elle n'est pas disponible (site ouvert en local, clé absente,
+   quota atteint), l'appli passe en mode hors ligne : dialogues
+   guidés et correction par comparaison.
+   ========================================================= */
+
+const AI = (() => {
+  let available = null; // null = pas encore testé
+
+  async function check() {
+    if (location.protocol === "file:") return (available = false);
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 4000);
+      const r = await fetch("/api/chat", { signal: ctrl.signal });
+      clearTimeout(t);
+      const data = await r.json();
+      available = !!data.ok;
+    } catch (e) {
+      available = false;
+    }
+    return available;
+  }
+
+  async function call(payload) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 25000);
+    try {
+      const r = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        signal: ctrl.signal
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || "Erreur " + r.status);
+      return data;
+    } finally {
+      clearTimeout(t);
+    }
+  }
+
+  /* Tour de jeu de rôle ou de conversation libre.
+     history : [{ role: "user" | "assistant", text }] */
+  function chat({ mode, level, lesson, topic, history }) {
+    const ctx = lesson ? {
+      title: lesson.title, scenario: lesson.scenario, ai: lesson.role.ai, user: lesson.role.user,
+      goal: lesson.role.goal, words: lesson.words.map(w => w[0])
+    } : null;
+    return call({ mode, level, lesson: ctx, topic, history: history.slice(-16) });
+  }
+
+  /* Évaluation orale du test de niveau */
+  function evaluate({ answers }) {
+    return call({ mode: "placement", answers });
+  }
+
+  return { check, chat, evaluate, get available() { return available; } };
+})();
