@@ -1,0 +1,12 @@
+{
+  "name": "Parley : parlez anglais tous les jours",
+  "short_name": "Parley",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#EDF1EF",
+  "theme_color": "#123A40",
+  "lang": "fr",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

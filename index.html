@@ -2,21 +2,45 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Parley : parlez anglais tous les jours</title>
+  <meta name="description" content="Dix minutes de conversation en anglais par jour, avec correction de chaque phrase.">
+  <meta name="theme-color" content="#123A40">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <style>
-    body { margin: 0; min-height: 100vh; display: grid; place-items: center;
-           background: #EDF1EF; color: #123A40; font-family: system-ui, sans-serif; }
-    main { text-align: center; padding: 24px; }
-    h1 { font-size: 2.5rem; margin: 16px 0 8px; }
-  </style>
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="manifest" href="manifest.json">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <main>
-    <img src="icon.svg" width="72" height="72" alt="">
-    <h1>Parley</h1>
-    <p>L'application arrive bientôt.</p>
-  </main>
+  <div class="shell">
+    <nav class="nav" aria-label="Navigation principale">
+      <a class="brand" href="#/home" aria-label="Parley, accueil">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#FFC83D"/><path d="M9 10.5h14v8.5h-8l-4.5 3.5V19H9z" fill="#123A40"/></svg>
+        <span>Parley</span>
+      </a>
+      <a href="#/home" data-route="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg><span>Aujourd'hui</span></a>
+      <a href="#/review" data-route="review"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7"/></svg><span>Vocabulaire</span></a>
+      <a href="#/talk" data-route="talk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg><span>Conversation</span></a>
+      <a href="#/profile" data-route="profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Profil</span></a>
+    </nav>
+    <main id="view" tabindex="-1">
+      <!-- Contenu temporaire : remplacé par l'application quand app.js sera là (étape 6) -->
+      <section class="welcome">
+        <div class="welcome-text">
+          <h1 class="display">Parlez anglais dix minutes par jour.</h1>
+          <p class="lead">L'application arrive bientôt.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/speech.js"></script>
+  <script src="js/ai.js"></script>
+  <script src="js/app.js"></script>
 </body>
 </html>
