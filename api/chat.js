@@ -10,11 +10,12 @@
 
 // Modèles essayés dans l'ordre : si l'un est indisponible ou a
 // atteint son quota gratuit, on passe au suivant.
+// Les modèles « Flash-Lite » sont les plus rapides : parfaits pour une conversation.
 const MODELS = [
   process.env.GEMINI_MODEL,
-  "gemini-3.8-flash",
   "gemini-3.5-flash-lite",
-  "gemini-3.1-flash-lite"
+  "gemini-3.1-flash-lite",
+  "gemini-3.8-flash"
 ].filter(Boolean);
 
 const LEVEL_STYLE = {
@@ -41,6 +42,8 @@ const clip = (s, n) => String(s ?? "").slice(0, n);
 export default async function handler(req, res) {
   // L'appli vérifie au démarrage si le correcteur est disponible
   if (req.method === "GET") {
+    // Diagnostic : ouvre /api/chat?test=1 dans le navigateur pour tester chaque modèle
+    if (String(req.url || "").includes("test=")) return res.status(200).json(await diagnose());
     return res.status(200).json({ ok: Boolean(process.env.GEMINI_API_KEY) });
   }
   if (req.method !== "POST") return res.status(405).json({ error: "Méthode non autorisée." });
@@ -156,32 +159,73 @@ function placementContents(answers) {
 async function askGemini(system, contents) {
   let lastError;
   for (const model of MODELS) {
+    // 1er essai avec une réflexion courte (réponses plus rapides) ;
+    // si le modèle ne connaît pas ce réglage, 2e essai sans.
+    for (const quick of [true, false]) {
+      const t0 = Date.now();
+      const generationConfig = { temperature: 0.7, maxOutputTokens: 2048, responseMimeType: "application/json" };
+      if (quick) generationConfig.thinkingConfig = { thinkingLevel: "low" };
+      let r;
+      try {
+        r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
+          body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents, generationConfig }),
+          signal: AbortSignal.timeout(12000) // au-delà de 12 s, on passe au modèle suivant
+        });
+      } catch (err) {
+        lastError = new Error(`${model} → ${err.name === "TimeoutError" ? "trop lent (12 s)" : err.message}`);
+        console.warn("[Parley]", lastError.message);
+        break;
+      }
+      if (!r.ok) {
+        const detail = (await r.text()).slice(0, 300);
+        lastError = new Error(`${model} → ${r.status} ${detail}`);
+        if (/API key not valid|API_KEY_INVALID|PERMISSION_DENIED/i.test(detail)) throw lastError; // clé fausse
+        if (quick && r.status === 400 && /thinking/i.test(detail)) continue; // réglage inconnu : on réessaie sans
+        console.warn("[Parley]", lastError.message);
+        break; // modèle introuvable ou quota atteint : modèle suivant
+      }
+      try {
+        const data = await r.json();
+        const parts = data?.candidates?.[0]?.content?.parts || [];
+        const result = parseJSON(parts.filter(p => !p.thought).map(p => p.text || "").join(""));
+        console.log(`[Parley] ${model} a répondu en ${Date.now() - t0} ms`); // visible dans Vercel > Logs
+        return result;
+      } catch (err) {
+        lastError = err;
+        break;
+      }
+    }
+  }
+  throw lastError || new Error("Aucun modèle disponible");
+}
+
+/* ---------- Diagnostic ---------- */
+async function diagnose() {
+  if (!process.env.GEMINI_API_KEY) return { cle: "absente" };
+  const results = await Promise.all(MODELS.map(async model => {
+    const t0 = Date.now();
     try {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: system }] },
-          contents,
-          generationConfig: { temperature: 0.7, maxOutputTokens: 2048, responseMimeType: "application/json" }
+          contents: [{ role: "user", parts: [{ text: 'Reply only with {"ok":true}' }] }],
+          generationConfig: { responseMimeType: "application/json", thinkingConfig: { thinkingLevel: "low" } }
         }),
         signal: AbortSignal.timeout(20000)
       });
-      if (!r.ok) {
-        const detail = (await r.text()).slice(0, 300);
-        lastError = new Error(`${model} → ${r.status} ${detail}`);
-        if (/API key not valid|API_KEY_INVALID|PERMISSION_DENIED/i.test(detail)) break; // clé fausse : inutile d'insister
-        continue; // modèle introuvable ou quota atteint : on essaie le suivant
-      }
-      const data = await r.json();
-      const parts = data?.candidates?.[0]?.content?.parts || [];
-      const text = parts.filter(p => !p.thought).map(p => p.text || "").join("");
-      return parseJSON(text);
+      const text = await r.text();
+      return {
+        modele: model, statut: r.status, duree_ms: Date.now() - t0,
+        detail: r.ok ? "OK" : text.replace(/AIza[\w-]+/g, "XXX").replace(/\s+/g, " ").slice(0, 250)
+      };
     } catch (err) {
-      lastError = err;
+      return { modele: model, statut: "échec", duree_ms: Date.now() - t0, detail: err.name === "TimeoutError" ? "pas de réponse en 20 s" : err.message };
     }
-  }
-  throw lastError || new Error("Aucun modèle disponible");
+  }));
+  return { cle: "présente", node: process.version, resultats: results };
 }
 
 function parseJSON(text) {
