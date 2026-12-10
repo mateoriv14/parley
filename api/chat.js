@@ -1,0 +1,221 @@
+/* =========================================================
+   Parley — fonction serveur : le correcteur IA
+   Elle tourne sur Vercel (pas dans le navigateur), ce qui garde
+   ta clé Gemini secrète. L'appli l'appelle à l'adresse /api/chat.
+
+   Variables d'environnement à définir dans Vercel :
+   - GEMINI_API_KEY : ta clé (obligatoire)
+   - GEMINI_MODEL   : un modèle précis (facultatif)
+   ========================================================= */
+
+// Modèles essayés dans l'ordre : si l'un est indisponible ou a
+// atteint son quota gratuit, on passe au suivant.
+const MODELS = [
+  process.env.GEMINI_MODEL,
+  "gemini-3.8-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite"
+].filter(Boolean);
+
+const LEVEL_STYLE = {
+  A1: "very simple, common words and short present-tense sentences",
+  A2: "simple everyday words and short sentences (present, past, 'going to')",
+  B1: "common vocabulary in clear, natural sentences",
+  B2: "natural English with some common idioms and phrasal verbs",
+  C1: "rich, idiomatic English, as a native speaker would talk"
+};
+
+/* ---------- Limite anti-abus : 40 requêtes / 5 min par visiteur ---------- */
+const hits = new Map();
+function tooMany(ip) {
+  const now = Date.now();
+  const list = (hits.get(ip) || []).filter(t => now - t < 5 * 60 * 1000);
+  list.push(now);
+  hits.set(ip, list);
+  return list.length > 40;
+}
+
+const clip = (s, n) => String(s ?? "").slice(0, n);
+
+/* ---------- Point d'entrée ---------- */
+export default async function handler(req, res) {
+  // L'appli vérifie au démarrage si le correcteur est disponible
+  if (req.method === "GET") {
+    return res.status(200).json({ ok: Boolean(process.env.GEMINI_API_KEY) });
+  }
+  if (req.method !== "POST") return res.status(405).json({ error: "Méthode non autorisée." });
+  if (!process.env.GEMINI_API_KEY) return res.status(503).json({ error: "La clé GEMINI_API_KEY n'est pas configurée." });
+
+  const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "local";
+  if (tooMany(ip)) return res.status(429).json({ error: "Trop de requêtes. Patientez quelques minutes." });
+
+  let body = req.body;
+  if (typeof body === "string") { try { body = JSON.parse(body); } catch { body = {}; } }
+  body = body || {};
+  const level = LEVEL_STYLE[body.level] ? body.level : "A2";
+
+  try {
+    if (body.mode === "placement") {
+      const result = await askGemini(placementPrompt(), placementContents(body.answers));
+      return res.status(200).json(cleanPlacement(result));
+    }
+    if (body.mode === "roleplay" || body.mode === "free") {
+      const system = conversationPrompt(body.mode, level, body.lesson, clip(body.topic, 200));
+      const result = await askGemini(system, conversationContents(body.history));
+      return res.status(200).json(cleanTurn(result));
+    }
+    return res.status(400).json({ error: "Mode inconnu." });
+  } catch (err) {
+    console.error("[Parley] Erreur Gemini :", err.message); // visible dans Vercel > Logs
+    return res.status(502).json({ error: "Le correcteur IA n'a pas répondu." });
+  }
+}
+
+/* ---------- Consignes données à l'IA ---------- */
+function conversationPrompt(mode, level, lesson, topic) {
+  const situation = mode === "roleplay" && lesson
+    ? `ROLE-PLAY
+- Situation (in French): ${clip(lesson.scenario, 300)}
+- You play: ${clip(lesson.ai, 150)}
+- The learner plays: ${clip(lesson.user, 150)}
+- The learner's goal: ${clip(lesson.goal, 300)}
+- Today's vocabulary (use some of it naturally): ${(lesson.words || []).slice(0, 8).map(w => clip(w, 40)).join(", ")}
+Stay in character the whole time.`
+    : `FREE CONVERSATION about: ${topic || "anything the learner wants"}.
+You are a warm, curious conversation partner. Ask about the learner's own life and opinions.`;
+
+  return `You are the speaking partner in "Parley", an app where French speakers practise SPOKEN English.
+Learner level: ${level} (CEFR). Speak using ${LEVEL_STYLE[level]}.
+
+${situation}
+
+RULES
+1. Reply in English with 1 to 3 short sentences (40 words max). Always end with a question or a prompt so the learner keeps talking.
+2. Learner messages are speech-to-text transcripts. Ignore capital letters, punctuation, filler words (um, uh) and obvious speech-recognition errors (homophones such as "there/their", "to/too"). Never correct those.
+3. Check ONLY the learner's LAST message for real mistakes: grammar, wrong word, wrong tense, French-style phrasing ("I am agree", "I have 20 years", "I am here since 2 years").
+   - For A1 and A2: only correct mistakes that change the meaning or are very common. Do not correct small style issues.
+   - For B2 and C1: also correct clearly unnatural phrasing.
+4. If the learner speaks French or mixes French and English, reply in English and put the full English version in "correction".
+5. Explanations are in French, simple and friendly, addressed with "vous", 25 words maximum.
+6. If the last user message is between parentheses, it is an app instruction, not the learner speaking: set "correction" to null.
+7. Set "done" to true when the learner has reached the goal${mode === "roleplay" ? "" : " or the conversation comes to a natural end"}.
+
+Answer ONLY with this JSON object:
+{
+  "reply": "your answer in English",
+  "reply_fr": "French translation of your answer",
+  "correction": null OR { "original": "the learner's sentence", "corrected": "the same sentence with the smallest possible fix", "explanation": "why, in French" },
+  "tip": null OR "a more natural way to say it, only if the sentence was correct and the learner is B1 or above",
+  "suggestions": ["a short answer the learner could give next", "another possible answer"],
+  "done": false
+}`;
+}
+
+function placementPrompt() {
+  return `You are a CEFR English speaking examiner. A French speaker answered 3 speaking prompts.
+The answers are speech-to-text transcripts: ignore punctuation and capital letters. An empty answer means the learner did not answer.
+Estimate the level from vocabulary range, grammar accuracy, sentence complexity and length.
+
+Answer ONLY with this JSON object:
+{
+  "level": "A1" | "A2" | "B1" | "B2" | "C1",
+  "score": number from 0 to 100 (A1 about 10, A2 about 35, B1 about 55, B2 about 75, C1 about 92),
+  "feedback": "two encouraging sentences in French, using vous",
+  "strengths": ["up to 2 short points in French"],
+  "improve": ["up to 2 short points in French, each with an English example"]
+}`;
+}
+
+/* ---------- Mise en forme des messages ---------- */
+function conversationContents(history) {
+  const list = Array.isArray(history) ? history.slice(-16) : [];
+  const contents = [];
+  for (const m of list) {
+    const role = m && m.role === "assistant" ? "model" : "user";
+    const text = clip(m && m.text, 600).trim();
+    if (!text) continue;
+    const last = contents[contents.length - 1];
+    if (last && last.role === role) last.parts[0].text += "\n" + text; // Gemini veut des rôles alternés
+    else contents.push({ role, parts: [{ text }] });
+  }
+  if (!contents.length || contents[0].role !== "user") {
+    contents.unshift({ role: "user", parts: [{ text: "(Start the conversation: greet the learner and ask a first question.)" }] });
+  }
+  return contents;
+}
+
+function placementContents(answers) {
+  const list = Array.isArray(answers) ? answers.slice(0, 3) : [];
+  const text = list.map((a, i) =>
+    `Prompt ${i + 1}: ${clip(a && a.prompt, 200)}\nAnswer ${i + 1}: ${clip(a && a.transcript, 1500) || "(no answer)"}`
+  ).join("\n\n");
+  return [{ role: "user", parts: [{ text: text || "(no answers)" }] }];
+}
+
+/* ---------- Appel à Gemini ---------- */
+async function askGemini(system, contents) {
+  let lastError;
+  for (const model of MODELS) {
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: system }] },
+          contents,
+          generationConfig: { temperature: 0.7, maxOutputTokens: 2048, responseMimeType: "application/json" }
+        }),
+        signal: AbortSignal.timeout(20000)
+      });
+      if (!r.ok) {
+        const detail = (await r.text()).slice(0, 300);
+        lastError = new Error(`${model} → ${r.status} ${detail}`);
+        if (/API key not valid|API_KEY_INVALID|PERMISSION_DENIED/i.test(detail)) break; // clé fausse : inutile d'insister
+        continue; // modèle introuvable ou quota atteint : on essaie le suivant
+      }
+      const data = await r.json();
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const text = parts.filter(p => !p.thought).map(p => p.text || "").join("");
+      return parseJSON(text);
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError || new Error("Aucun modèle disponible");
+}
+
+function parseJSON(text) {
+  const cleaned = String(text).replace(/```json|```/g, "");
+  const start = cleaned.indexOf("{"), end = cleaned.lastIndexOf("}");
+  if (start < 0 || end < start) throw new Error("Réponse illisible : " + cleaned.slice(0, 120));
+  return JSON.parse(cleaned.slice(start, end + 1));
+}
+
+/* ---------- Vérification des réponses avant de les renvoyer ---------- */
+function cleanTurn(r) {
+  if (!r || !r.reply) throw new Error("Réponse sans 'reply'");
+  const c = r.correction;
+  return {
+    reply: clip(r.reply, 600),
+    reply_fr: clip(r.reply_fr, 600),
+    correction: c && c.corrected ? {
+      original: clip(c.original, 600),
+      corrected: clip(c.corrected, 600),
+      explanation: clip(c.explanation, 300)
+    } : null,
+    tip: r.tip ? clip(r.tip, 300) : null,
+    suggestions: Array.isArray(r.suggestions) ? r.suggestions.slice(0, 3).map(s => clip(s, 200)) : [],
+    done: Boolean(r.done)
+  };
+}
+
+function cleanPlacement(r) {
+  const levels = ["A1", "A2", "B1", "B2", "C1"];
+  return {
+    level: levels.includes(r && r.level) ? r.level : null,
+    score: Math.max(0, Math.min(100, Number(r && r.score) || 0)),
+    feedback: clip(r && r.feedback, 500),
+    strengths: Array.isArray(r && r.strengths) ? r.strengths.slice(0, 2).map(s => clip(s, 200)) : [],
+    improve: Array.isArray(r && r.improve) ? r.improve.slice(0, 2).map(s => clip(s, 200)) : []
+  };
+}
