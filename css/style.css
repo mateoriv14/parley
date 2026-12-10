@@ -433,8 +433,11 @@ mark { background: var(--mark); color: inherit; padding: 0 3px; border-radius: 4
 .field > span, .field legend { font-weight: 700; font-size: 15px; padding: 0; }
 .field select { padding: 10px 14px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--surface); }
 .field input[type=range] { width: 100%; accent-color: var(--ink); }
-.seg { display: inline-flex; padding: 4px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--surface); width: max-content; }
-.seg input { position: absolute; opacity: 0; pointer-events: none; }
+fieldset.field { display: block; }
+fieldset.field legend { margin-bottom: 8px; }
+.seg { display: inline-flex; align-self: start; padding: 4px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--surface); }
+.seg label { position: relative; }
+.seg input { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); opacity: 0; }
 .seg span { display: block; padding: 6px 16px; border-radius: 999px; font-weight: 700; font-size: 15px; cursor: pointer; }
 .seg input:checked + span { background: var(--ink); color: #fff; }
 .seg input:focus-visible + span { outline: 3px solid var(--signal); }

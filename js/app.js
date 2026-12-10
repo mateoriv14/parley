@@ -906,7 +906,7 @@ function screenTalk(topicId) {
   render(`
     <section>
       <header class="page-head"><div><h1 class="title">Conversation libre</h1><p class="sub">Choisissez un sujet et discutez aussi longtemps que vous voulez.</p></div></header>
-      ${AI.available ? "" : `<div class="notice">La conversation libre a besoin du correcteur IA. Il s'active une fois le site en ligne avec votre clé Gemini (étape 4 du guide). En attendant, les sessions du jour fonctionnent en mode guidé.</div>`}
+      ${AI.available ? "" : `<div class="notice">La conversation libre a besoin du correcteur IA. Il s'active une fois le site en ligne avec votre clé Gemini (étape 7 du guide). En attendant, les sessions du jour fonctionnent en mode guidé.</div>`}
       <div class="topics">
         ${FREE_TOPICS.map(t => `<a class="topic ${AI.available ? "" : "disabled"}" ${AI.available ? `href="#/talk/${t.id}"` : `aria-disabled="true"`}><span class="topic-icon" aria-hidden="true">${t.icon}</span><span>${esc(t.title)}</span></a>`).join("")}
       </div>
