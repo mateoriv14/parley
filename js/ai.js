@@ -35,7 +35,10 @@ const AI = (() => {
         signal: ctrl.signal
       });
       const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || "Erreur " + r.status);
+            if (!r.ok) {
+        console.warn("[Parley] Le correcteur IA a renvoyé une erreur :", r.status, data);
+        throw new Error(data.error || "Erreur " + r.status);
+      }
       return data;
     } finally {
       clearTimeout(t);

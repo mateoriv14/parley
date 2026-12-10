@@ -15,7 +15,6 @@ const MODELS = [
   process.env.GEMINI_MODEL,
   "gemini-3.5-flash-lite",
   "gemini-3.1-flash-lite",
-  "gemini-3.8-flash"
 ].filter(Boolean);
 
 const LEVEL_STYLE = {
@@ -70,8 +69,7 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Mode inconnu." });
   } catch (err) {
     console.error("[Parley] Erreur Gemini :", err.message); // visible dans Vercel > Logs
-    return res.status(502).json({ error: "Le correcteur IA n'a pas répondu." });
-  }
+    return res.status(502).json({ error: "Le correcteur IA n'a pas répondu.", detail: String(err.message).replace(/AIza[\w-]+/g, "XXX").slice(0, 300) });  }
 }
 
 /* ---------- Consignes données à l'IA ---------- */
