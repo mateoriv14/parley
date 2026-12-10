@@ -768,13 +768,10 @@ function conversation(root, { mode, lesson, topic, maxTurns = 99, onFinish }) {
     const fr = lesson.script[0].ai === first ? lesson.script[0].fr : null;
     setTimeout(() => addAI(first, fr), 400);
   } else {
-    busy = true; answer.disable(true);
-    AI.chat({ mode, level: level(), topic: topic.prompt, history: [] })
-      .then(res => { addAI(res.reply, res.reply_fr); hints = res.suggestions || []; })
-      .catch(() => { addAI(`Hi! Let's talk about ${topic.prompt}. What would you like to tell me?`); })
-      .finally(() => { busy = false; answer.disable(false); });
+        // Première phrase écrite à l'avance : elle s'affiche tout de suite
+    setTimeout(() => addAI(topic.opening, topic.openingFr), 300);
   }
-}
+  }
 
 /* =========================================================
    ÉCRAN : Révision du vocabulaire

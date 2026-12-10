@@ -374,12 +374,20 @@ const LESSONS = {
 
 /* Sujets pour la conversation libre */
 const FREE_TOPICS = [
-  { id: "day", icon: "☀️", title: "Ma journée", prompt: "the learner's day today" },
-  { id: "travel", icon: "✈️", title: "Voyages", prompt: "travel experiences and dream destinations" },
-  { id: "food", icon: "🍜", title: "Cuisine", prompt: "food, cooking and favourite dishes" },
-  { id: "work", icon: "💼", title: "Travail et études", prompt: "the learner's job or studies" },
-  { id: "music", icon: "🎧", title: "Musique et films", prompt: "music, films and series" },
-  { id: "sport", icon: "⚽", title: "Sport et santé", prompt: "sport, health and wellbeing" },
-  { id: "news", icon: "📰", title: "Actualité", prompt: "a current topic the learner chooses" },
-  { id: "any", icon: "💬", title: "Sujet libre", prompt: "anything the learner wants to talk about" }
+  { id: "day", icon: "☀️", title: "Ma journée", prompt: "the learner's day today",
+    opening: "Hi! How's your day going so far? Tell me what you did today.", openingFr: "Salut ! Comment se passe ta journée ? Raconte-moi ce que tu as fait aujourd'hui." },
+  { id: "travel", icon: "✈️", title: "Voyages", prompt: "travel experiences and dream destinations",
+    opening: "Hi! Let's talk about travel. What's the best trip you've ever taken?", openingFr: "Salut ! Parlons voyages. Quel est le meilleur voyage que tu aies fait ?" },
+  { id: "food", icon: "🍜", title: "Cuisine", prompt: "food, cooking and favourite dishes",
+    opening: "Hi! Let's talk about food. What's your favourite dish, and can you cook it?", openingFr: "Salut ! Parlons cuisine. Quel est ton plat préféré, et sais-tu le cuisiner ?" },
+  { id: "work", icon: "💼", title: "Travail et études", prompt: "the learner's job or studies",
+    opening: "Hi! Tell me about your job or your studies. What do you do?", openingFr: "Salut ! Parle-moi de ton travail ou de tes études. Que fais-tu ?" },
+  { id: "music", icon: "🎧", title: "Musique et films", prompt: "music, films and series",
+    opening: "Hi! What kind of music do you listen to? Any film or series you love right now?", openingFr: "Salut ! Quel genre de musique écoutes-tu ? Un film ou une série que tu adores en ce moment ?" },
+  { id: "sport", icon: "⚽", title: "Sport et santé", prompt: "sport, health and wellbeing",
+    opening: "Hi! Do you do any sport? What do you do to stay healthy?", openingFr: "Salut ! Tu fais du sport ? Que fais-tu pour rester en forme ?" },
+  { id: "news", icon: "📰", title: "Actualité", prompt: "a current topic the learner chooses",
+    opening: "Hi! Is there something in the news that caught your attention recently?", openingFr: "Salut ! Y a-t-il une actualité qui a retenu ton attention récemment ?" },
+  { id: "any", icon: "💬", title: "Sujet libre", prompt: "anything the learner wants to talk about",
+    opening: "Hi! What would you like to talk about today?", openingFr: "Salut ! De quoi aimerais-tu parler aujourd'hui ?" }
 ];
