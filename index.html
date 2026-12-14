@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Parley : parlez anglais tous les jours</title>
-  <meta name="description" content="Dix minutes de conversation en anglais par jour, avec correction de chaque phrase.">
+  <title>Parley : parlez anglais et espagnol tous les jours</title>
+  <meta name="description" content="Dix minutes de conversation en anglais ou en espagnol par jour, avec correction de chaque phrase.">
   <meta name="theme-color" content="#123A40">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
@@ -21,11 +21,13 @@
         <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#FFC83D"/><path d="M9 10.5h14v8.5h-8l-4.5 3.5V19H9z" fill="#123A40"/></svg>
         <span>Parley</span>
       </a>
+      <div class="lang-switch" role="group" aria-label="Langue"></div>
       <a href="#/home" data-route="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg><span>Aujourd'hui</span></a>
       <a href="#/review" data-route="review"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7"/></svg><span>Vocabulaire</span></a>
       <a href="#/talk" data-route="talk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg><span>Conversation</span></a>
       <a href="#/profile" data-route="profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Profil</span></a>
     </nav>
+    <div class="lang-switch lang-switch-mobile" role="group" aria-label="Langue"></div>
     <main id="view" tabindex="-1">
       <!-- Contenu temporaire : remplacé par l'application quand app.js sera là (étape 6) -->
       <section class="welcome">
@@ -43,6 +45,8 @@
   <script src="js/config.js"></script>
   <script src="js/sync.js"></script>
   <script src="js/data.js"></script>
+  <script src="js/data-es.js"></script>
+  <script src="js/courses.js"></script>
   <script src="js/speech.js"></script>
   <script src="js/ai.js"></script>
   <script src="js/app.js"></script>

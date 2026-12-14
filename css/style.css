@@ -74,6 +74,24 @@ body.focus .shell { grid-template-columns: 1fr; }
 body.focus .nav { display: none; }
 body.focus main { margin: 0 auto; max-width: 780px; padding-top: 24px; }
 
+/* ---------- Choix de la langue ---------- */
+.lang-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin: -8px 0 20px; border-radius: 14px; background: rgba(255, 255, 255, .07); }
+.lang-switch .lang-btn { color: #CFE0DE; }
+.lang-switch .lang-btn[aria-pressed="true"] { background: var(--signal); color: var(--ink); }
+.lang-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 8px 10px; border: 0; border-radius: 10px; background: transparent;
+  font-weight: 700; font-size: 14px; white-space: nowrap;
+}
+.lang-btn .flag { font-size: 16px; line-height: 1; }
+.lang-btn:hover { background: rgba(255, 255, 255, .1); }
+.lang-switch-mobile { display: none; }
+body.focus .lang-switch-mobile { display: none !important; }
+.lang-pick { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--muted); font-weight: 700; font-size: 15px; }
+.lang-pick > span { flex-basis: 100%; }
+.lang-pick .lang-btn { border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 7px 14px; }
+.lang-pick .lang-btn[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+
 /* ---------- Typographie ---------- */
 .display { font: 800 clamp(40px, 6vw, 60px)/1.02 var(--display); letter-spacing: -.025em; color: var(--ink); }
 .title { font: 800 40px/1.1 var(--display); letter-spacing: -.02em; color: var(--ink); }
@@ -485,6 +503,12 @@ fieldset.field legend { margin-bottom: 8px; }
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
   }
   .nav .brand { display: none; }
+  .nav .lang-switch { display: none; }
+  .lang-switch-mobile {
+    display: grid; position: sticky; top: 0; z-index: 15;
+    margin: 0; border-radius: 0; padding: 8px 16px; gap: 8px;
+    background: var(--ink);
+  }
   .nav a { flex-direction: column; gap: 2px; padding: 6px 10px; font-size: 12px; }
   main { padding: 24px 18px 104px; }
   body.focus main { padding: 12px 16px 24px; }

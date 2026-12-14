@@ -31,18 +31,9 @@ const I = {
 
 /* ---------- Données sauvegardées (dans le navigateur) ---------- */
 const STORE_KEY = "parley:v1";
-const defaults = () => ({
-  profile: null,                    // { level, score, feedback, testedAt }
-  settings: { accent: "en-US", rate: 0.95, showFr: false },
-  progress: { beginner: 0, intermediate: 0, advanced: 0 },
-  today: null,                      // { date, lessonId, done }
-  days: {},                         // "2026-12-10": { minutes, sessions }
-  sessions: [],                     // historique
-  words: {},                        // vocabulaire appris
-  spokenSeconds: 0
-});
+// Le format des données (defaults, migrateState) est défini dans sync.js
 let S = (() => {
-  try { return Object.assign(defaults(), JSON.parse(localStorage.getItem(STORE_KEY)) || {}); }
+  try { return migrateState(JSON.parse(localStorage.getItem(STORE_KEY))); }
   catch (e) { return defaults(); }
 })();
 function saveLocal() { try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) { /* stockage plein ou bloqué */ } }
@@ -70,7 +61,7 @@ function toast(msg) {
   toast._t = setTimeout(() => t.classList.remove("show"), 4200);
 }
 
-const say = text => Speech.speak(text, { lang: S.settings.accent, rate: S.settings.rate });
+const say = text => Speech.speak(text, { lang: voiceLang(), rate: S.settings.rate });
 // Tout bouton avec data-say="texte" lit le texte à voix haute
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-say]");
@@ -89,7 +80,7 @@ function answerHTML(label = "Appuyez et parlez") {
       <p class="live" aria-live="polite"></p>
       <button class="link-btn type-toggle" type="button">${I.keyboard}<span>Écrire plutôt</span></button>
       <form class="type-form" ${Speech.canListen ? "hidden" : ""}>
-        <input type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Tapez votre réponse en anglais" aria-label="Votre réponse">
+        <input type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Tapez votre réponse ${course().inLang}" aria-label="Votre réponse">
         <button class="btn primary sm" type="submit">Valider</button>
       </form>
     </div>`;
@@ -117,7 +108,7 @@ function bindAnswer(root, { onResult, maxSeconds = 45, label = "Appuyez et parle
     mic.classList.add("live"); mic.setAttribute("aria-pressed", "true");
     lab.textContent = "Je vous écoute… appuyez à nouveau quand vous avez fini";
     live.textContent = "";
-    ctl = Speech.listen({ lang: S.settings.accent, maxSeconds, onInterim: t => (live.textContent = t) });
+    ctl = Speech.listen({ lang: voiceLang(), maxSeconds, onInterim: t => (live.textContent = t) });
     let res = null;
     try { res = await ctl.result; }
     catch (err) {
@@ -158,20 +149,23 @@ function diffHTML(original, corrected) {
 }
 
 /* ---------- Niveau, leçons, série ---------- */
-const level = () => S.profile?.level || "A2";
+const L = () => S.langs[S.lang];                 // progression de la langue choisie
+const course = () => COURSES[S.lang];            // contenu de la langue choisie
+const voiceLang = () => (S.lang === "es" ? S.settings.accentEs : S.settings.accent);
+const level = () => L().profile?.level || "A2";
 const band = () => LEVELS[level()].band;
-const lessonsOf = b => LESSONS[b];
-const findLesson = id => Object.values(LESSONS).flat().find(l => l.id === id);
+const lessonsOf = b => course().lessons[b];
+const findLesson = id => Object.values(course().lessons).flat().find(l => l.id === id);
 
 function todaysLesson() {
   const t = dayKey();
-  const inBand = S.today && lessonsOf(band()).some(l => l.id === S.today.lessonId);
-  if (!S.today || S.today.date !== t || !findLesson(S.today.lessonId) || (!inBand && !S.today.done)) {
+  const inBand = L().today && lessonsOf(band()).some(l => l.id === L().today.lessonId);
+  if (!L().today || L().today.date !== t || !findLesson(L().today.lessonId) || (!inBand && !L().today.done)) {
     const list = lessonsOf(band());
-    S.today = { date: t, lessonId: list[S.progress[band()] % list.length].id, done: false };
+    L().today = { date: t, lessonId: list[L().progress[band()] % list.length].id, done: false };
     save();
   }
-  return findLesson(S.today.lessonId);
+  return findLesson(L().today.lessonId);
 }
 
 function streak() {
@@ -189,13 +183,38 @@ function addPractice(minutes, sessions = 0) {
   save();
 }
 
+/* ---------- Choix de la langue ---------- */
+function langButtons() {
+  return Object.entries(COURSES).map(([code, c]) =>
+    `<button type="button" class="lang-btn" data-lang="${code}" aria-pressed="${code === S.lang}"><span class="flag" aria-hidden="true">${c.flag}</span><span>${c.name}</span></button>`
+  ).join("");
+}
+function bindLangButtons(root) {
+  $$("[data-lang]", root).forEach(b => b.onclick = () => setLang(b.dataset.lang));
+}
+function setLang(code) {
+  if (!COURSES[code] || code === S.lang) return;
+  S.lang = code;
+  save();
+  // On reste sur l'écran en cours s'il existe dans les deux langues
+  const page = location.hash.replace(/^#\/?/, "").split("/")[0];
+  const leave = ["session", "test", "login"].includes(page) || location.hash.includes("/talk/");
+  if (leave && location.hash !== "#/home") return go("home"); // le changement d'adresse relance l'affichage
+  router();
+}
+// Sélecteur affiché dans le menu (ordinateur) et en haut de l'écran (téléphone)
+function renderLangSwitch() {
+  $$(".lang-switch").forEach(el => { el.innerHTML = langButtons(); bindLangButtons(el); });
+}
+
 /* ---------- Navigation ---------- */
 const routes = { home: screenHome, test: screenTest, session: screenSession, review: screenReview, talk: screenTalk, profile: screenProfile, login: screenLogin };
 function go(path) { location.hash = "#/" + path; }
 function router() {
   cleanup();
+  renderLangSwitch();
   const [path = "", arg] = location.hash.replace(/^#\/?/, "").split("/");
-  if (!S.profile && path !== "test" && path !== "login") return screenWelcome();
+  if (!L().profile && path !== "test" && path !== "login") return screenWelcome();
   (routes[path] || screenHome)(arg);
   $$(".nav a").forEach(a => a.classList.toggle("active", a.dataset.route === (routes[path] ? path : "home")));
 }
@@ -208,21 +227,24 @@ function screenWelcome() {
   render(`
     <section class="welcome">
       <div class="welcome-text">
-        <h1 class="display">Parlez anglais dix minutes par jour.</h1>
+        <div class="lang-pick" role="group" aria-label="Langue à apprendre">
+          <span>Je veux apprendre</span>${langButtons()}
+        </div>
+        <h1 class="display">Parlez ${course().name.toLowerCase()} dix minutes par jour.</h1>
         <p class="lead">Des conversations sur des situations réelles, une correction après chaque phrase et un parcours qui s'adapte à votre niveau.</p>
         <div class="welcome-cta">
           <button class="btn primary lg" id="start">Évaluer mon niveau</button>
           <p class="hint">5 minutes : 12 questions, puis 3 réponses à l'oral.</p>
-          ${Sync.enabled ? `<button class="link-btn" id="login">J'ai déjà un compte : retrouver ma progression</button>` : ""}
+          ${Sync.enabled && !Sync.signedIn ? `<button class="link-btn" id="login">J'ai déjà un compte : retrouver ma progression</button>` : ""}
         </div>
         ${Speech.canListen ? "" : `<p class="notice">Votre navigateur ne gère pas la reconnaissance vocale. Pour parler à Parley, ouvrez le site dans Chrome, Edge ou Safari. Vous pouvez aussi écrire vos réponses.</p>`}
       </div>
       <figure class="specimen" aria-label="Exemple de correction">
-        <div class="msg ai"><div class="bubble"><p>So, what do you think about working from home?</p></div></div>
-        <div class="msg me"><div class="bubble"><p>I am agree, it's more easy for me.</p></div>
+        <div class="msg ai"><div class="bubble"><p>${esc(course().specimen.ai)}</p></div></div>
+        <div class="msg me"><div class="bubble"><p>${esc(course().specimen.me)}</p></div>
           <div class="fix">
-            <p class="fix-ok">I <mark>agree</mark>, it's <mark>easier</mark> for me.</p>
-            <p class="fix-why">« Agree » est un verbe : pas de « am ». Et « easy » devient « easier » au comparatif.</p>
+            <p class="fix-ok">${course().specimen.fix}</p>
+            <p class="fix-why">${esc(course().specimen.why)}</p>
           </div>
         </div>
         <figcaption>Chaque phrase que vous dites est corrigée et expliquée en français.</figcaption>
@@ -230,13 +252,14 @@ function screenWelcome() {
     </section>`, { focus: true });
   $("#start").onclick = () => go("test");
   if ($("#login")) $("#login").onclick = () => go("login");
+  bindLangButtons(view);
 }
 
 /* =========================================================
    ÉCRAN : Test de niveau
    ========================================================= */
 function screenTest() {
-  const Q = PLACEMENT.questions, P = PLACEMENT.speaking;
+  const Q = course().placement.questions, P = course().placement.speaking;
   const st = { q: 0, correct: [], spoken: [] };
 
   const shell = (step, total, body, label) => `
@@ -248,7 +271,7 @@ function screenTest() {
       </header>
       ${body}
     </section>`;
-  const bindQuit = () => $("#quit").onclick = () => { if (S.profile) go("home"); else screenWelcome(); };
+  const bindQuit = () => $("#quit").onclick = () => { if (L().profile) go("home"); else screenWelcome(); };
   const total = Q.length + P.length;
 
   function question() {
@@ -332,7 +355,7 @@ function screenTest() {
     if (answered.length) {
       if (AI.available) {
         try {
-          const r = await AI.evaluate({ answers: st.spoken });
+          const r = await AI.evaluate({ answers: st.spoken, lang: S.lang, variant: voiceLang() });
           speakScore = clamp(+r.score || 0, 0, 100);
           aiLevel = LEVELS[r.level] ? r.level : null;
           feedback = r;
@@ -345,29 +368,29 @@ function screenTest() {
     // Si l'IA a donné un niveau, on fait la moyenne avec le calcul
     if (aiLevel) { const order = Object.keys(LEVELS); lvl = order[Math.round((order.indexOf(lvl) + order.indexOf(aiLevel)) / 2)]; }
 
-    const isRetake = !!S.profile;
-    S.profile = { level: lvl, score: Math.round(total), testedAt: Date.now(), updatedAt: Date.now(), feedback };
-    S.today = null;
+    const isRetake = !!L().profile;
+    L().profile = { level: lvl, score: Math.round(total), testedAt: Date.now(), updatedAt: Date.now(), feedback };
+    L().today = null;
     save();
     result(lvl, feedback, isRetake);
   }
 
   function result(lvl, fb, isRetake) {
-    const L = LEVELS[lvl];
+    const LV = LEVELS[lvl];
     render(`
       <section class="flow">
         <div class="flow-body result">
           <p class="flow-kicker">Votre niveau</p>
           <div class="level-mark">${lvl}</div>
-          <h2 class="question">${esc(L.name)}</h2>
-          <p class="lead">${esc(L.desc)}</p>
+          <h2 class="question">${esc(LV.name)}</h2>
+          <p class="lead">${esc(LV.desc)}</p>
           ${fb && fb.feedback ? `
             <div class="panel feedback">
               <p>${esc(fb.feedback)}</p>
               ${fb.strengths?.length ? `<h3>Vos points forts</h3><ul>${fb.strengths.map(s => `<li>${esc(s)}</li>`).join("")}</ul>` : ""}
               ${fb.improve?.length ? `<h3>À travailler</h3><ul>${fb.improve.map(s => `<li>${esc(s)}</li>`).join("")}</ul>` : ""}
             </div>` : ""}
-          <p class="hint">Votre parcours commence par « ${esc(BANDS[L.band])} ». Vous pourrez changer de niveau à tout moment dans votre profil.</p>
+          <p class="hint">Votre parcours commence par « ${esc(BANDS[LV.band])} ». Vous pourrez changer de niveau à tout moment dans votre profil.</p>
           <button class="btn primary lg" id="go">${isRetake ? "Retour à l'accueil" : "Découvrir mon parcours"}</button>
         </div>
       </section>`, { focus: true });
@@ -379,7 +402,7 @@ function screenTest() {
 
 /* Estimation locale de l'oral (sans IA) : longueur, variété, mots de liaison */
 function estimateSpeaking(answers) {
-  const linkers = ["because", "but", "although", "however", "which", "would", "if", "when", "so", "while", "actually", "think", "since", "though", "whereas", "moreover", "instead", "unless"];
+  const linkers = course().linkers;
   const scores = answers.map(a => {
     const w = Speech.normalize(a.transcript);
     if (!w.length) return 0;
@@ -396,12 +419,12 @@ function estimateSpeaking(answers) {
    ========================================================= */
 function screenHome() {
   const lesson = todaysLesson();
-  const done = S.today.done;
-  const b = band(), list = lessonsOf(b), pos = S.progress[b];
+  const done = L().today.done;
+  const b = band(), list = lessonsOf(b), pos = L().progress[b];
   const h = new Date().getHours();
   const totalMin = Math.round(Object.values(S.days).reduce((a, d) => a + d.minutes, 0));
-  const nWords = Object.keys(S.words).length;
-  const due = Object.values(S.words).filter(w => w.due <= dayKey()).length;
+  const nWords = Object.keys(L().words).length;
+  const due = Object.values(L().words).filter(w => w.due <= dayKey()).length;
   const st = streak();
 
   // 7 derniers jours
@@ -440,7 +463,7 @@ function screenHome() {
 
       <div class="stats">
         <div class="stat"><strong>${totalMin}</strong><span>minutes de pratique</span></div>
-        <div class="stat"><strong>${S.sessions.length}</strong><span>sessions terminées</span></div>
+        <div class="stat"><strong>${S.sessions.filter(x => x.lang === S.lang).length}</strong><span>sessions ${course().inLang}</span></div>
         <div class="stat"><strong>${nWords}</strong><span>mots appris</span></div>
         <div class="stat week" aria-label="Activité des 7 derniers jours">
           <div class="week-row">${week.map(d => `<span class="day ${d.on ? "on" : ""} ${d.today ? "is-now" : ""}" title="${d.min} min"><i></i>${d.label}</span>`).join("")}</div>
@@ -537,10 +560,10 @@ function screenSession(id) {
     const score = parts.length ? Math.round(parts.reduce((a, b) => a + b, 0) / parts.length) : 0;
 
     // Enregistrement
-    const isToday = S.today && S.today.lessonId === lesson.id && S.today.date === dayKey();
-    if (isToday && !S.today.done) { S.today.done = true; S.progress[band()]++; }
-    lesson.words.forEach(([en, fr, ex]) => { if (!S.words[en]) S.words[en] = { fr, ex, box: 0, due: dayKey(addDays(1)), added: dayKey(), seen: Date.now() }; });
-    S.sessions.push({ at: Date.now(), date: dayKey(), lessonId: lesson.id, score, minutes: Math.round(minutes * 10) / 10, turns: ses.turns, errors: ses.errors });
+    const isToday = L().today && L().today.lessonId === lesson.id && L().today.date === dayKey();
+    if (isToday && !L().today.done) { L().today.done = true; L().progress[band()]++; }
+    lesson.words.forEach(([en, fr, ex]) => { if (!L().words[en]) L().words[en] = { fr, ex, box: 0, due: dayKey(addDays(1)), added: dayKey(), seen: Date.now() }; });
+    S.sessions.push({ at: Date.now(), lang: S.lang, date: dayKey(), lessonId: lesson.id, score, minutes: Math.round(minutes * 10) / 10, turns: ses.turns, errors: ses.errors });
     addPractice(minutes, 1);
 
     const verdict = score >= 85 ? "Excellent travail." : score >= 65 ? "Belle session." : score >= 40 ? "Bon entraînement." : "Chaque session compte.";
@@ -727,7 +750,7 @@ function conversation(root, { mode, lesson, topic, maxTurns = 99, onFinish }) {
 
       if (useAI) {
         try {
-          const res = await AI.chat({ mode, level: level(), lesson, topic: topic?.prompt, history });
+          const res = await AI.chat({ mode, level: level(), lesson, topic: topic?.prompt, history, lang: S.lang, variant: voiceLang() });
           showFix(fixEl, { correction: res.correction ? { ...res.correction, original: res.correction.original || text } : null, tip: res.tip });
           addAI(res.reply, res.reply_fr);
           hints = Array.isArray(res.suggestions) ? res.suggestions.slice(0, 3) : [];
@@ -763,7 +786,7 @@ function conversation(root, { mode, lesson, topic, maxTurns = 99, onFinish }) {
       setTimeout(() => addAI(nxt.ai, nxt.fr), 500);
     } else {
       hints = [];
-      setTimeout(() => { addAI("Great job! That's the end of our conversation.", "Bravo ! C'est la fin de notre conversation."); offerEnd(); }, 500);
+      setTimeout(() => { addAI(course().endLine.text, course().endLine.fr); offerEnd(); }, 500);
     }
   }
 
@@ -783,7 +806,7 @@ function conversation(root, { mode, lesson, topic, maxTurns = 99, onFinish }) {
    ========================================================= */
 const BOX_DAYS = [1, 2, 4, 7, 15, 30];
 function screenReview(arg) {
-  const all = Object.entries(S.words).map(([en, w]) => ({ en, ...w }));
+  const all = Object.entries(L().words).map(([en, w]) => ({ en, ...w }));
   const due = all.filter(w => w.due <= dayKey());
   if (arg === "go" && due.length) return reviewRun(due.sort(() => Math.random() - 0.5).slice(0, 15));
 
@@ -826,9 +849,9 @@ function reviewRun(queue) {
     $("#bar").style.width = (i / queue.length * 100) + "%";
     $("#count").textContent = `${i + 1} sur ${queue.length}`;
     $("#card").innerHTML = `
-      <p class="flow-kicker">Comment dit-on en anglais…</p>
+      <p class="flow-kicker">Comment dit-on ${course().inLang}…</p>
       <h2 class="question big">${esc(w.fr)}</h2>
-      ${answerHTML("Appuyez et dites le mot en anglais")}
+      ${answerHTML(`Appuyez et dites le mot ${course().inLang}`)}
       <div class="reveal" aria-live="polite"></div>
       <div class="flow-actions">
         <button class="link-btn" id="show">Afficher la réponse</button>
@@ -838,7 +861,7 @@ function reviewRun(queue) {
     const judge = ok => {
       if (answered) return;
       answered = true;
-      const word = S.words[w.en];
+      const word = L().words[w.en];
       if (ok) { good++; word.box = Math.min(word.box + 1, BOX_DAYS.length); }
       else word.box = 0;
       word.due = dayKey(addDays(BOX_DAYS[Math.min(word.box, BOX_DAYS.length - 1)]));
@@ -873,7 +896,7 @@ function reviewRun(queue) {
    ÉCRAN : Conversation libre
    ========================================================= */
 function screenTalk(topicId) {
-  const topic = FREE_TOPICS.find(t => t.id === topicId);
+  const topic = course().topics.find(t => t.id === topicId);
   if (topic && AI.available) {
     const t0 = Date.now();
     render(`<section class="session">
@@ -913,7 +936,7 @@ function screenTalk(topicId) {
         ? `<div class="notice">La conversation libre utilise le correcteur IA, réservé aux personnes connectées. <a href="#/profile">Connectez-vous ou créez un compte dans votre profil.</a></div>`
         : `<div class="notice">La conversation libre a besoin du correcteur IA, qui n'est pas disponible pour le moment. Les sessions du jour fonctionnent en mode guidé.</div>`}
       <div class="topics">
-        ${FREE_TOPICS.map(t => `<a class="topic ${AI.available ? "" : "disabled"}" ${AI.available ? `href="#/talk/${t.id}"` : `aria-disabled="true"`}><span class="topic-icon" aria-hidden="true">${t.icon}</span><span>${esc(t.title)}</span></a>`).join("")}
+        ${course().topics.map(t => `<a class="topic ${AI.available ? "" : "disabled"}" ${AI.available ? `href="#/talk/${t.id}"` : `aria-disabled="true"`}><span class="topic-icon" aria-hidden="true">${t.icon}</span><span>${esc(t.title)}</span></a>`).join("")}
       </div>
     </section>`);
 }
@@ -922,32 +945,31 @@ function screenTalk(topicId) {
    ÉCRAN : Profil et réglages
    ========================================================= */
 function screenProfile() {
-  const L = LEVELS[level()];
+  const LV = LEVELS[level()];
   render(`
     <section>
       <header class="page-head"><div><h1 class="title">Profil</h1><p class="sub">Niveau, voix et données</p></div></header>
 
       <section class="panel row">
         <div class="level-mark sm">${level()}</div>
-        <div class="grow"><h2 class="h3">${esc(L.name)}</h2><p class="sub">${esc(L.desc)}</p></div>
-        <a class="btn ghost" href="#/test">Repasser le test</a>
+        <div class="grow"><h2 class="h3">${esc(LV.name)}</h2><p class="sub">${esc(LV.desc)}</p></div>
+        <a class="btn ghost" href="#/test">Repasser le test ${course().inLang}</a>
       </section>
 
       <section class="panel form">
         <h2 class="h3">Réglages</h2>
-        <label class="field"><span>Niveau du parcours</span>
+        <label class="field"><span>Niveau ${course().inLang}</span>
           <select id="lvl">${Object.entries(LEVELS).map(([k, v]) => `<option value="${k}" ${k === level() ? "selected" : ""}>${k} : ${v.name}</option>`).join("")}</select>
         </label>
         <fieldset class="field"><legend>Accent</legend>
           <div class="seg">
-            <label><input type="radio" name="acc" value="en-US" ${S.settings.accent === "en-US" ? "checked" : ""}><span>Américain</span></label>
-            <label><input type="radio" name="acc" value="en-GB" ${S.settings.accent === "en-GB" ? "checked" : ""}><span>Britannique</span></label>
+            ${course().variants.map(v => `<label><input type="radio" name="acc" value="${v.code}" ${voiceLang() === v.code ? "checked" : ""}><span>${v.label}</span></label>`).join("")}
           </div>
         </fieldset>
         <label class="field"><span>Vitesse de la voix : <strong id="rateVal">${S.settings.rate.toFixed(2)}</strong></span>
           <input type="range" id="rate" min="0.6" max="1.2" step="0.05" value="${S.settings.rate}">
         </label>
-        <button class="btn ghost sm" data-say="Hello! This is how I sound. Let's practise together.">${I.play}<span>Tester la voix</span></button>
+        <button class="btn ghost sm" data-say="${esc(course().voiceTest)}">${I.play}<span>Tester la voix</span></button>
         <label class="check"><input type="checkbox" id="showFr" ${S.settings.showFr ? "checked" : ""}><span>Afficher automatiquement la traduction des répliques</span></label>
       </section>
 
@@ -970,15 +992,17 @@ function screenProfile() {
       </section>
     </section>`);
 
-  $("#lvl").onchange = e => { S.profile.level = e.target.value; S.profile.updatedAt = Date.now(); S.today = null; save(); toast(`Niveau ${e.target.value} enregistré. Votre parcours a été mis à jour.`); };
-  $$("input[name=acc]").forEach(r => r.onchange = () => { S.settings.accent = r.value; save(); });
+  $("#lvl").onchange = e => { L().profile.level = e.target.value; L().profile.updatedAt = Date.now(); L().today = null; save(); toast(`Niveau ${e.target.value} enregistré. Votre parcours a été mis à jour.`); };
+  $$("input[name=acc]").forEach(r => r.onchange = () => { S.settings[S.lang === "es" ? "accentEs" : "accent"] = r.value; save(); });
   $("#rate").oninput = e => { S.settings.rate = +e.target.value; $("#rateVal").textContent = S.settings.rate.toFixed(2); save(); };
   $("#showFr").onchange = e => { S.settings.showFr = e.target.checked; save(); };
   if ($("#account")) bindAccount($("#account"), { onSignedIn: () => screenProfile() });
   $("#reset").onclick = () => {
     const where = Sync.signedIn ? " sur tous vos appareils connectés" : "";
     if (!confirm(`Effacer toute votre progression (niveau, série, vocabulaire)${where} ? Cette action est définitive.`)) return;
+    const lang = S.lang;
     S = defaults();
+    S.lang = lang;
     saveLocal();
     Sync.overwrite();
     go("");
@@ -1093,7 +1117,7 @@ function screenLogin() {
   $("#quit").onclick = () => go("home");
   bindAccount($("#account"), {
     onSignedIn: () => {
-      if (S.profile) return go("home");
+      if (L().profile) return go("home");
       toast("Aucune progression sur ce compte pour l'instant : commençons par le test de niveau.");
       go("test");
     }
@@ -1102,7 +1126,7 @@ function screenLogin() {
 
 /* ---------- Démarrage ---------- */
 (async function boot() {
-  Sync.init({ get: () => S, set: v => { S = Object.assign(defaults(), v); saveLocal(); } });
+  Sync.init({ get: () => S, set: v => { S = migrateState(v); saveLocal(); } });
   // Quand une progression arrive d'un autre appareil, on rafraîchit les écrans « calmes »
   Sync.onRemoteChange = () => {
     const page = location.hash.replace(/^#\/?/, "").split("/")[0];

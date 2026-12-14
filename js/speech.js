@@ -17,9 +17,12 @@ const Speech = (() => {
 
   function pickVoice(lang) {
     const list = voices.filter(v => v.lang && v.lang.replace("_", "-").toLowerCase().startsWith(lang.toLowerCase()));
-    const prefs = ["Natural", "Neural", "Google", "Samantha", "Daniel", "Serena", "Aria", "Jenny", "Libby", "Sonia"];
+    const prefs = ["Natural", "Neural", "Google", "Samantha", "Daniel", "Serena", "Aria", "Jenny", "Libby", "Sonia",
+                   "Mónica", "Monica", "Jorge", "Paulina", "Juan", "Elvira", "Dalia", "Marisol"];
     for (const p of prefs) { const v = list.find(v => v.name.includes(p)); if (v) return v; }
-    return list[0] || voices.find(v => v.lang && v.lang.startsWith("en")) || null;
+    // Sinon : n'importe quelle voix de la même langue (ex. espagnol du Mexique si celui d'Espagne manque)
+    const base = lang.slice(0, 2).toLowerCase();
+    return list[0] || voices.find(v => v.lang && v.lang.toLowerCase().startsWith(base)) || null;
   }
 
   /* Faire parler l'appli. Renvoie une promesse résolue à la fin. */
@@ -108,6 +111,7 @@ const Speech = (() => {
   function normalize(text) {
     return (text || "")
       .toLowerCase()
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "") // accents ignorés : « está » = « esta »
       .replace(/[’‘]/g, "'")
       .replace(/[^a-z0-9'\s-]/g, " ")
       .replace(/-/g, " ")

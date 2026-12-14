@@ -48,17 +48,17 @@ const AI = (() => {
 
   /* Tour de jeu de rôle ou de conversation libre.
      history : [{ role: "user" | "assistant", text }] */
-  function chat({ mode, level, lesson, topic, history }) {
+  function chat({ mode, level, lesson, topic, history, lang = "en", variant }) {
     const ctx = lesson ? {
       title: lesson.title, scenario: lesson.scenario, ai: lesson.role.ai, user: lesson.role.user,
       goal: lesson.role.goal, words: lesson.words.map(w => w[0])
     } : null;
-    return call({ mode, level, lesson: ctx, topic, history: history.slice(-16) });
+    return call({ mode, level, lesson: ctx, topic, history: history.slice(-16), lang, variant });
   }
 
   /* Évaluation orale du test de niveau */
-  function evaluate({ answers }) {
-    return call({ mode: "placement", answers });
+  function evaluate({ answers, lang = "en", variant }) {
+    return call({ mode: "placement", answers, lang, variant });
   }
 
   return {

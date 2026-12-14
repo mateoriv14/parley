@@ -19,11 +19,33 @@ const MODELS = [
 
 const LEVEL_STYLE = {
   A1: "very simple, common words and short present-tense sentences",
-  A2: "simple everyday words and short sentences (present, past, 'going to')",
+  A2: "simple everyday words and short sentences (present, simple past, near future)",
   B1: "common vocabulary in clear, natural sentences",
-  B2: "natural English with some common idioms and phrasal verbs",
-  C1: "rich, idiomatic English, as a native speaker would talk"
+  B2: "natural language with some common idioms and expressions",
+  C1: "rich, idiomatic language, as a native speaker would talk"
 };
+
+/* ---------- Langues enseignées ---------- */
+const LANGUAGES = {
+  en: {
+    name: "English",
+    variants: { "en-US": "American English", "en-GB": "British English" },
+    mistakes: '"I am agree", "I have 20 years", "I am here since 2 years"',
+    names: '"lion" for Lyon, "bored oh" for Bordeaux, "marcel" for Marseille, "true" for Troyes'
+  },
+  es: {
+    name: "Spanish",
+    variants: { "es-ES": "Spanish from Spain (Castilian; you may use vosotros)", "es-MX": "Latin American Spanish (Mexican; use ustedes, never vosotros)" },
+    mistakes: '"soy cansado" instead of "estoy cansado", "tengo 20 años" is correct but "soy 20 años" is not, "la problema", "pienso de", wrong gender agreement, missing subjunctive after "quiero que" or "cuando" (future)',
+    names: '"león" for Lyon, "tulús" for Toulouse, "nis" for Nice (Spanish names such as Burdeos or Marsella are also correct)'
+  }
+};
+function languageOf(body) {
+  const lang = LANGUAGES[body.lang] ? body.lang : "en";
+  const L = LANGUAGES[lang];
+  const variant = L.variants[body.variant] || Object.values(L.variants)[0];
+  return { ...L, variant };
+}
 
 /* ---------- Comptes : seuls les utilisateurs connectés ont accès à l'IA ----------
    Ces deux valeurs sont publiques (les mêmes que dans js/config.js). */
@@ -92,11 +114,11 @@ export default async function handler(req, res) {
 
   try {
     if (body.mode === "placement") {
-      const result = await askGemini(placementPrompt(), placementContents(body.answers));
+      const result = await askGemini(placementPrompt(languageOf(body)), placementContents(body.answers));
       return res.status(200).json(cleanPlacement(result));
     }
     if (body.mode === "roleplay" || body.mode === "free") {
-      const system = conversationPrompt(body.mode, level, body.lesson, clip(body.topic, 200));
+      const system = conversationPrompt(body.mode, level, body.lesson, clip(body.topic, 200), languageOf(body));
       const result = await askGemini(system, conversationContents(body.history));
       return res.status(200).json(cleanTurn(result));
     }
@@ -107,7 +129,7 @@ export default async function handler(req, res) {
 }
 
 /* ---------- Consignes données à l'IA ---------- */
-function conversationPrompt(mode, level, lesson, topic) {
+function conversationPrompt(mode, level, lesson, topic, T) {
   const situation = mode === "roleplay" && lesson
     ? `ROLE-PLAY
 - Situation (in French): ${clip(lesson.scenario, 300)}
@@ -119,26 +141,27 @@ Stay in character the whole time.`
     : `FREE CONVERSATION about: ${topic || "anything the learner wants"}.
 You are a warm, curious conversation partner. Ask about the learner's own life and opinions.`;
 
-  return `You are the speaking partner in "Parley", an app where French speakers practise SPOKEN English.
+  return `You are the speaking partner in "Parley", an app where French speakers practise SPOKEN ${T.name}.
+Language: ${T.variant}. Always speak this variety.
 Learner level: ${level} (CEFR). Speak using ${LEVEL_STYLE[level]}.
 
 ${situation}
 
 RULES
-1. Reply in English with 1 to 3 short sentences (40 words max). Always end with a question or a prompt so the learner keeps talking.
+1. Reply in ${T.name} with 1 to 3 short sentences (40 words max). Always end with a question or a prompt so the learner keeps talking.
 2. Learner messages are speech-to-text transcripts. Ignore capital letters, punctuation, filler words (um, uh) and obvious speech-recognition errors (homophones such as "there/their", "to/too"). Never correct those.
-   French names (cities, people, brands, dishes) are often turned into English words by the speech recognition, for example "lion" for Lyon, "bored oh" for Bordeaux, "marcel" for Marseille, "true" for Troyes. Understand them from context, write them correctly in your reply, and never count them as mistakes.
-3. Check ONLY the learner's LAST message for real mistakes: grammar, wrong word, wrong tense, French-style phrasing ("I am agree", "I have 20 years", "I am here since 2 years").
+   French names (cities, people, brands, dishes) are often turned into ${T.name} words by the speech recognition, for example ${T.names}. Understand them from context, write them correctly in your reply, and never count them as mistakes.
+3. Check ONLY the learner's LAST message for real mistakes: grammar, wrong word, wrong tense, French-style phrasing (for example ${T.mistakes}).
    - For A1 and A2: only correct mistakes that change the meaning or are very common. Do not correct small style issues.
    - For B2 and C1: also correct clearly unnatural phrasing.
-4. If the learner speaks French or mixes French and English, reply in English and put the full English version in "correction".
+4. If the learner speaks French or mixes French and ${T.name}, reply in ${T.name} and put the full ${T.name} version in "correction".
 5. Explanations are in French, simple and friendly, addressed with "vous", 25 words maximum.
 6. If the last user message is between parentheses, it is an app instruction, not the learner speaking: set "correction" to null.
 7. Set "done" to true when the learner has reached the goal${mode === "roleplay" ? "" : " or the conversation comes to a natural end"}.
 
 Answer ONLY with this JSON object:
 {
-  "reply": "your answer in English",
+  "reply": "your answer in ${T.name}",
   "reply_fr": "French translation of your answer",
   "correction": null OR { "original": "the learner's sentence", "corrected": "the same sentence with the smallest possible fix", "explanation": "why, in French" },
   "tip": null OR "a more natural way to say it, only if the sentence was correct and the learner is B1 or above",
@@ -147,8 +170,8 @@ Answer ONLY with this JSON object:
 }`;
 }
 
-function placementPrompt() {
-  return `You are a CEFR English speaking examiner. A French speaker answered 3 speaking prompts.
+function placementPrompt(T) {
+  return `You are a CEFR ${T.name} speaking examiner. A French speaker answered 3 speaking prompts.
 The answers are speech-to-text transcripts: ignore punctuation and capital letters. An empty answer means the learner did not answer.
 Estimate the level from vocabulary range, grammar accuracy, sentence complexity and length.
 
@@ -158,7 +181,7 @@ Answer ONLY with this JSON object:
   "score": number from 0 to 100 (A1 about 10, A2 about 35, B1 about 55, B2 about 75, C1 about 92),
   "feedback": "two encouraging sentences in French, using vous",
   "strengths": ["up to 2 short points in French"],
-  "improve": ["up to 2 short points in French, each with an English example"]
+  "improve": ["up to 2 short points in French, each with an example in ${T.name}"]
 }`;
 }
 
