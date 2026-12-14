@@ -45,7 +45,9 @@ let S = (() => {
   try { return Object.assign(defaults(), JSON.parse(localStorage.getItem(STORE_KEY)) || {}); }
   catch (e) { return defaults(); }
 })();
-function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) { /* stockage plein ou bloqué */ } }
+function saveLocal() { try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) { /* stockage plein ou bloqué */ } }
+// Enregistre sur l'appareil, puis envoie au compte (si connecté)
+function save() { saveLocal(); Sync.schedule(); }
 
 /* ---------- Petits composants ---------- */
 const view = $("#view");
@@ -163,7 +165,8 @@ const findLesson = id => Object.values(LESSONS).flat().find(l => l.id === id);
 
 function todaysLesson() {
   const t = dayKey();
-  if (!S.today || S.today.date !== t || !findLesson(S.today.lessonId)) {
+  const inBand = S.today && lessonsOf(band()).some(l => l.id === S.today.lessonId);
+  if (!S.today || S.today.date !== t || !findLesson(S.today.lessonId) || (!inBand && !S.today.done)) {
     const list = lessonsOf(band());
     S.today = { date: t, lessonId: list[S.progress[band()] % list.length].id, done: false };
     save();
@@ -187,12 +190,12 @@ function addPractice(minutes, sessions = 0) {
 }
 
 /* ---------- Navigation ---------- */
-const routes = { home: screenHome, test: screenTest, session: screenSession, review: screenReview, talk: screenTalk, profile: screenProfile };
+const routes = { home: screenHome, test: screenTest, session: screenSession, review: screenReview, talk: screenTalk, profile: screenProfile, login: screenLogin };
 function go(path) { location.hash = "#/" + path; }
 function router() {
   cleanup();
   const [path = "", arg] = location.hash.replace(/^#\/?/, "").split("/");
-  if (!S.profile && path !== "test") return screenWelcome();
+  if (!S.profile && path !== "test" && path !== "login") return screenWelcome();
   (routes[path] || screenHome)(arg);
   $$(".nav a").forEach(a => a.classList.toggle("active", a.dataset.route === (routes[path] ? path : "home")));
 }
@@ -210,6 +213,7 @@ function screenWelcome() {
         <div class="welcome-cta">
           <button class="btn primary lg" id="start">Évaluer mon niveau</button>
           <p class="hint">5 minutes : 12 questions, puis 3 réponses à l'oral.</p>
+          ${Sync.enabled ? `<button class="link-btn" id="login">J'ai déjà un compte : retrouver ma progression</button>` : ""}
         </div>
         ${Speech.canListen ? "" : `<p class="notice">Votre navigateur ne gère pas la reconnaissance vocale. Pour parler à Parley, ouvrez le site dans Chrome, Edge ou Safari. Vous pouvez aussi écrire vos réponses.</p>`}
       </div>
@@ -225,6 +229,7 @@ function screenWelcome() {
       </figure>
     </section>`, { focus: true });
   $("#start").onclick = () => go("test");
+  if ($("#login")) $("#login").onclick = () => go("login");
 }
 
 /* =========================================================
@@ -341,7 +346,7 @@ function screenTest() {
     if (aiLevel) { const order = Object.keys(LEVELS); lvl = order[Math.round((order.indexOf(lvl) + order.indexOf(aiLevel)) / 2)]; }
 
     const isRetake = !!S.profile;
-    S.profile = { level: lvl, score: Math.round(total), testedAt: Date.now(), feedback };
+    S.profile = { level: lvl, score: Math.round(total), testedAt: Date.now(), updatedAt: Date.now(), feedback };
     S.today = null;
     save();
     result(lvl, feedback, isRetake);
@@ -534,8 +539,8 @@ function screenSession(id) {
     // Enregistrement
     const isToday = S.today && S.today.lessonId === lesson.id && S.today.date === dayKey();
     if (isToday && !S.today.done) { S.today.done = true; S.progress[band()]++; }
-    lesson.words.forEach(([en, fr, ex]) => { if (!S.words[en]) S.words[en] = { fr, ex, box: 0, due: dayKey(addDays(1)), added: dayKey() }; });
-    S.sessions.push({ date: dayKey(), lessonId: lesson.id, score, minutes: Math.round(minutes * 10) / 10, turns: ses.turns, errors: ses.errors });
+    lesson.words.forEach(([en, fr, ex]) => { if (!S.words[en]) S.words[en] = { fr, ex, box: 0, due: dayKey(addDays(1)), added: dayKey(), seen: Date.now() }; });
+    S.sessions.push({ at: Date.now(), date: dayKey(), lessonId: lesson.id, score, minutes: Math.round(minutes * 10) / 10, turns: ses.turns, errors: ses.errors });
     addPractice(minutes, 1);
 
     const verdict = score >= 85 ? "Excellent travail." : score >= 65 ? "Belle session." : score >= 40 ? "Bon entraînement." : "Chaque session compte.";
@@ -837,6 +842,7 @@ function reviewRun(queue) {
       if (ok) { good++; word.box = Math.min(word.box + 1, BOX_DAYS.length); }
       else word.box = 0;
       word.due = dayKey(addDays(BOX_DAYS[Math.min(word.box, BOX_DAYS.length - 1)]));
+      word.seen = Date.now();
       save();
       $(".reveal").innerHTML = `<div class="reveal-card ${ok ? "good" : "low"}">
         <p class="reveal-word">${esc(w.en)} ${playBtn(w.en)}</p>
@@ -949,28 +955,161 @@ function screenProfile() {
         <p class="status ${Speech.canListen ? "on" : ""}"><i></i>${Speech.canListen ? "Reconnaissance vocale disponible." : "Reconnaissance vocale indisponible : utilisez Chrome, Edge ou Safari."}</p>
       </section>
 
+      ${Sync.enabled ? `<section class="panel" id="account"></section>` : ""}
+
       <section class="panel">
         <h2 class="h3">Vos données</h2>
-        <p class="sub">Votre progression est enregistrée dans ce navigateur, sur cet appareil uniquement.</p>
+        <p class="sub">${Sync.signedIn
+          ? "Votre progression est enregistrée sur cet appareil et synchronisée avec votre compte."
+          : "Votre progression est enregistrée dans ce navigateur, sur cet appareil uniquement."}</p>
         <button class="btn danger sm" id="reset">Effacer ma progression</button>
       </section>
     </section>`);
 
-  $("#lvl").onchange = e => { S.profile.level = e.target.value; S.today = null; save(); toast(`Niveau ${e.target.value} enregistré. Votre parcours a été mis à jour.`); };
+  $("#lvl").onchange = e => { S.profile.level = e.target.value; S.profile.updatedAt = Date.now(); S.today = null; save(); toast(`Niveau ${e.target.value} enregistré. Votre parcours a été mis à jour.`); };
   $$("input[name=acc]").forEach(r => r.onchange = () => { S.settings.accent = r.value; save(); });
   $("#rate").oninput = e => { S.settings.rate = +e.target.value; $("#rateVal").textContent = S.settings.rate.toFixed(2); save(); };
   $("#showFr").onchange = e => { S.settings.showFr = e.target.checked; save(); };
+  if ($("#account")) bindAccount($("#account"), { onSignedIn: () => screenProfile() });
   $("#reset").onclick = () => {
-    if (!confirm("Effacer toute votre progression (niveau, série, vocabulaire) ? Cette action est définitive.")) return;
-    localStorage.removeItem(STORE_KEY);
+    const where = Sync.signedIn ? " sur tous vos appareils connectés" : "";
+    if (!confirm(`Effacer toute votre progression (niveau, série, vocabulaire)${where} ? Cette action est définitive.`)) return;
     S = defaults();
+    saveLocal();
+    Sync.overwrite();
     go("");
     router();
   };
 }
 
+/* =========================================================
+   Compte et synchronisation
+   ========================================================= */
+function syncText() {
+  if (Sync.status === "syncing") return "Synchronisation en cours…";
+  if (Sync.status === "offline") return "Hors ligne : la synchronisation reprendra automatiquement.";
+  if (Sync.status === "error") return "La synchronisation a échoué. Elle sera retentée au prochain changement.";
+  if (Sync.status === "ok" && Sync.lastSync) return "Synchronisé à " + new Date(Sync.lastSync).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  return "Synchronisé";
+}
+// Met à jour l'indicateur de synchronisation s'il est affiché
+Sync.onChange(() => {
+  const el = $("#syncStatus");
+  if (!el) return;
+  el.classList.toggle("on", Sync.status === "ok");
+  el.classList.toggle("wait", Sync.status === "syncing");
+  $("span", el).textContent = syncText();
+});
+
+/* Bloc de connexion : e-mail et mot de passe */
+function bindAccount(el, { onSignedIn } = {}) {
+  let email = "";
+
+  function signedIn() {
+    el.innerHTML = `
+      <h2 class="h3">Compte</h2>
+      <p>Connecté avec <strong>${esc(Sync.email)}</strong></p>
+      <p class="status ${Sync.status === "ok" ? "on" : ""}" id="syncStatus"><i></i><span>${syncText()}</span></p>
+      <div class="row-actions">
+        <button class="btn ghost sm" id="syncNow">Synchroniser maintenant</button>
+        <button class="btn ghost sm" id="signOut">Se déconnecter</button>
+      </div>`;
+    $("#syncNow", el).onclick = async () => { const changed = await Sync.pull(); if (changed) router(); };
+    $("#signOut", el).onclick = async () => {
+      if (!confirm("Se déconnecter ? Votre progression reste sur cet appareil, mais ne sera plus synchronisée.")) return;
+      await Sync.signOut();
+      toast("Déconnecté.");
+      router();
+    };
+  }
+
+  function form(msg = "", ok = false) {
+    el.innerHTML = `
+      <h2 class="h3">Compte</h2>
+      <p class="sub">Connectez-vous pour retrouver votre progression sur tous vos appareils.</p>
+      <form class="account-form" id="authForm" novalidate>
+        <label class="field"><span>E-mail</span>
+          <input type="email" name="email" autocomplete="email" required placeholder="votre@email.com" value="${esc(email)}">
+        </label>
+        <label class="field"><span>Mot de passe</span>
+          <input type="password" name="password" autocomplete="current-password" required minlength="6" placeholder="6 caractères minimum">
+        </label>
+        <p class="form-msg ${ok ? "ok" : ""}" aria-live="polite">${esc(msg)}</p>
+        <div class="row-actions">
+          <button class="btn primary sm" type="submit" value="in">Se connecter</button>
+          <button class="btn ghost sm" type="submit" value="up">Créer un compte</button>
+        </div>
+      </form>`;
+    const f = $("#authForm", el);
+    f.onsubmit = async e => {
+      e.preventDefault();
+      const mode = e.submitter ? e.submitter.value : "in";
+      email = f.email.value.trim().toLowerCase();
+      const password = f.password.value;
+      if (!/^\S+@\S+\.\S+$/.test(email)) return form("Entrez une adresse e-mail valide.");
+      if (password.length < 6) return form("Le mot de passe doit faire au moins 6 caractères.");
+      $$("button", f).forEach(b => (b.disabled = true));
+      try {
+        if (mode === "up") {
+          const ready = await Sync.signUp(email, password);
+          if (!ready) return form("Compte créé. Ouvrez l'e-mail de confirmation et cliquez sur le lien, puis revenez ici pour vous connecter.", true);
+          toast("Compte créé : votre progression est synchronisée.");
+        } else {
+          await Sync.signIn(email, password);
+          toast("Connecté : votre progression est synchronisée.");
+        }
+        onSignedIn ? onSignedIn() : signedIn();
+      } catch (err) {
+        const m = String(err.message || "");
+        form(/invalid login credentials/i.test(m) ? "E-mail ou mot de passe incorrect."
+          : /not confirmed/i.test(m) ? "Votre adresse n'est pas encore confirmée : cliquez sur le lien reçu par e-mail."
+          : /already registered|already exists/i.test(m) ? "Un compte existe déjà avec cet e-mail : utilisez « Se connecter »."
+          : /signups? not allowed|disabled/i.test(m) ? "Les inscriptions sont fermées sur cette application."
+          : /rate limit|too many/i.test(m) ? "Trop de tentatives : patientez quelques minutes."
+          : "Connexion impossible. Vérifiez votre connexion Internet et réessayez.");
+      }
+    };
+  }
+
+  Sync.signedIn ? signedIn() : form();
+}
+
+/* ÉCRAN : connexion depuis l'accueil (nouvel appareil) */
+function screenLogin() {
+  if (!Sync.enabled) return go("home");
+  if (Sync.signedIn) return go("home");
+  render(`
+    <section class="flow">
+      <header class="flow-top"><button class="icon-btn" id="quit" aria-label="Retour">${I.close}</button></header>
+      <div class="flow-body">
+        <h2 class="question">Retrouver ma progression</h2>
+        <section class="panel" id="account"></section>
+      </div>
+    </section>`, { focus: true });
+  $("#quit").onclick = () => go("home");
+  bindAccount($("#account"), {
+    onSignedIn: () => {
+      if (S.profile) return go("home");
+      toast("Aucune progression sur ce compte pour l'instant : commençons par le test de niveau.");
+      go("test");
+    }
+  });
+}
+
 /* ---------- Démarrage ---------- */
 (async function boot() {
-  await AI.check();
+  Sync.init({ get: () => S, set: v => { S = Object.assign(defaults(), v); saveLocal(); } });
+  // Quand une progression arrive d'un autre appareil, on rafraîchit les écrans « calmes »
+  Sync.onRemoteChange = () => {
+    const page = location.hash.replace(/^#\/?/, "").split("/")[0];
+    if (["", "home", "review", "profile"].includes(page)) router();
+  };
+  const syncing = Sync.start();
+  const [, quick] = await Promise.all([
+    AI.check(),
+    Promise.race([syncing.then(() => "done"), new Promise(r => setTimeout(() => r("slow"), 3500))])
+  ]);
   router();
+  // Connexion lente : on n'attend pas, on rafraîchit quand les données arrivent
+  if (quick === "slow") syncing.then(changed => { if (changed) Sync.onRemoteChange(); });
 })();

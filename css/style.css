@@ -447,6 +447,25 @@ fieldset.field legend { margin-bottom: 8px; }
 .status i { width: 10px; height: 10px; border-radius: 50%; background: var(--err); flex: none; }
 .status.on i { background: var(--ok); }
 
+/* ---------- Compte ---------- */
+.panel > p + p, .panel > p + .status { margin-top: 6px; }
+.panel > .sub + .btn { margin-top: 12px; }
+.inline-form { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.inline-form input {
+  flex: 1 1 220px; min-width: 0; padding: 10px 16px;
+  border: 1.5px solid var(--line); border-radius: 999px; background: var(--surface);
+}
+.inline-form input:focus { outline: none; border-color: var(--ink); }
+.account-form { display: grid; gap: 4px; margin-top: 12px; max-width: 420px; }
+.account-form .field { margin: 0 0 10px; }
+.account-form input { padding: 10px 14px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--surface); }
+.account-form input:focus { outline: none; border-color: var(--ink); }
+.form-msg.ok { color: var(--ok); }
+.form-msg { color: var(--err); font-size: 15px; margin-top: 8px; }
+.form-msg:empty { display: none; }
+.row-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.status.wait i { background: var(--signal); }
+
 /* ---------- Notification ---------- */
 #toast {
   position: fixed; left: 50%; bottom: 28px; z-index: 50;
