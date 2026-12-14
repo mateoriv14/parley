@@ -185,11 +185,18 @@ const Sync = (() => {
     return out;
   }
 
+  // Jeton de connexion à joindre aux appels du correcteur IA
+  async function token() {
+    if (!client || !user) return null;
+    try { const { data } = await client.auth.getSession(); return data.session ? data.session.access_token : null; }
+    catch (e) { return null; }
+  }
+
   // Remplace la progression en ligne (après « Effacer ma progression »)
   async function overwrite() { if (client && user) await push(); }
 
   return {
-    init, start, signIn, signUp, signOut, pull, push, schedule, overwrite, merge,
+    init, start, signIn, signUp, signOut, pull, push, schedule, overwrite, merge, token,
     onChange: fn => listeners.push(fn),
     onRemoteChange: null,
     get enabled() { return enabled(); },

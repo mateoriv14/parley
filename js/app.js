@@ -639,7 +639,7 @@ function conversation(root, { mode, lesson, topic, maxTurns = 99, onFinish }) {
           <p><strong>La situation :</strong> ${esc(lesson.scenario)}</p>
           <p><strong>Votre objectif :</strong> <span class="en">${esc(lesson.role.goal)}</span></p>
         </div>` : `<div class="brief"><p><strong>Sujet :</strong> ${esc(topic.title)}. Parlez librement : chaque phrase sera corrigée.</p></div>`}
-      ${useAI ? "" : `<p class="notice small">Mode guidé : le correcteur IA n'est pas connecté, vous suivez un dialogue préparé. Utilisez « Aide » pour voir des réponses possibles.</p>`}
+      ${useAI ? "" : `<p class="notice small">Mode guidé : vous suivez un dialogue préparé. Utilisez « Aide » pour voir des réponses possibles.${AI.serverOk ? ` Pour être corrigé par l'IA, <a href="#/profile">connectez-vous dans votre profil</a>.` : ""}</p>`}
       <ol class="thread" aria-live="polite"></ol>
       <div class="dock">
         <div class="hints" hidden></div>
@@ -909,7 +909,9 @@ function screenTalk(topicId) {
   render(`
     <section>
       <header class="page-head"><div><h1 class="title">Conversation libre</h1><p class="sub">Choisissez un sujet et discutez aussi longtemps que vous voulez.</p></div></header>
-      ${AI.available ? "" : `<div class="notice">La conversation libre a besoin du correcteur IA. Il s'active une fois le site en ligne avec votre clé Gemini (étape 7 du guide). En attendant, les sessions du jour fonctionnent en mode guidé.</div>`}
+      ${AI.available ? "" : AI.serverOk
+        ? `<div class="notice">La conversation libre utilise le correcteur IA, réservé aux personnes connectées. <a href="#/profile">Connectez-vous ou créez un compte dans votre profil.</a></div>`
+        : `<div class="notice">La conversation libre a besoin du correcteur IA, qui n'est pas disponible pour le moment. Les sessions du jour fonctionnent en mode guidé.</div>`}
       <div class="topics">
         ${FREE_TOPICS.map(t => `<a class="topic ${AI.available ? "" : "disabled"}" ${AI.available ? `href="#/talk/${t.id}"` : `aria-disabled="true"`}><span class="topic-icon" aria-hidden="true">${t.icon}</span><span>${esc(t.title)}</span></a>`).join("")}
       </div>
@@ -951,7 +953,9 @@ function screenProfile() {
 
       <section class="panel">
         <h2 class="h3">Correcteur IA</h2>
-        <p class="status ${AI.available ? "on" : ""}"><i></i>${AI.available ? "Connecté : corrections détaillées et conversation libre actives." : "Non connecté : l'appli fonctionne en mode guidé. Voir l'étape 7 du guide pour l'activer."}</p>
+        <p class="status ${AI.available ? "on" : ""}"><i></i>${AI.available ? "Connecté : corrections détaillées et conversation libre actives."
+          : AI.serverOk ? "Réservé aux personnes connectées : connectez-vous ci-dessous pour l'activer."
+          : "Indisponible pour le moment : l'appli fonctionne en mode guidé."}</p>
         <p class="status ${Speech.canListen ? "on" : ""}"><i></i>${Speech.canListen ? "Reconnaissance vocale disponible." : "Reconnaissance vocale indisponible : utilisez Chrome, Edge ou Safari."}</p>
       </section>
 

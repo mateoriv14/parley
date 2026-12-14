@@ -25,14 +25,43 @@ const LEVEL_STYLE = {
   C1: "rich, idiomatic English, as a native speaker would talk"
 };
 
-/* ---------- Limite anti-abus : 40 requêtes / 5 min par visiteur ---------- */
+/* ---------- Comptes : seuls les utilisateurs connectés ont accès à l'IA ----------
+   Ces deux valeurs sont publiques (les mêmes que dans js/config.js). */
+const SUPABASE_URL = process.env.SUPABASE_URL || "https://vqchdnqnlqbuzrlvcokc.supabase.co";
+const SUPABASE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || "sb_publishable_VOJkSfSnANEI1Oe2Eq39BQ_mXFXG-Gz";
+const verified = new Map(); // jeton déjà vérifié -> { id, until } (évite de redemander à chaque phrase)
+
+async function currentUser(req) {
+  const auth = String(req.headers.authorization || "");
+  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  if (!token) return null;
+  const hit = verified.get(token);
+  if (hit && hit.until > Date.now()) return hit.id;
+  try {
+    // Supabase confirme que le jeton correspond à un compte valide
+    const r = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!r.ok) return null;
+    const user = await r.json();
+    if (!user || !user.id) return null;
+    if (verified.size > 500) verified.clear();
+    verified.set(token, { id: user.id, until: Date.now() + 5 * 60 * 1000 });
+    return user.id;
+  } catch {
+    return null;
+  }
+}
+
+/* ---------- Limite anti-abus : 40 requêtes / 5 min par compte ---------- */
 const hits = new Map();
-function tooMany(ip) {
+function tooMany(key, max = 40) {
   const now = Date.now();
-  const list = (hits.get(ip) || []).filter(t => now - t < 5 * 60 * 1000);
+  const list = (hits.get(key) || []).filter(t => now - t < 5 * 60 * 1000);
   list.push(now);
-  hits.set(ip, list);
-  return list.length > 40;
+  hits.set(key, list);
+  return list.length > max;
 }
 
 const clip = (s, n) => String(s ?? "").slice(0, n);
@@ -42,14 +71,19 @@ export default async function handler(req, res) {
   // L'appli vérifie au démarrage si le correcteur est disponible
   if (req.method === "GET") {
     // Diagnostic : ouvre /api/chat?test=1 dans le navigateur pour tester chaque modèle
-    if (String(req.url || "").includes("test=")) return res.status(200).json(await diagnose());
+    if (String(req.url || "").includes("test=")) {
+      const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "local";
+      if (tooMany("diag:" + ip, 5)) return res.status(429).json({ error: "Diagnostic limité à 5 essais toutes les 5 minutes." });
+      return res.status(200).json(await diagnose());
+    }
     return res.status(200).json({ ok: Boolean(process.env.GEMINI_API_KEY) });
   }
   if (req.method !== "POST") return res.status(405).json({ error: "Méthode non autorisée." });
   if (!process.env.GEMINI_API_KEY) return res.status(503).json({ error: "La clé GEMINI_API_KEY n'est pas configurée." });
 
-  const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "local";
-  if (tooMany(ip)) return res.status(429).json({ error: "Trop de requêtes. Patientez quelques minutes." });
+  const userId = await currentUser(req);
+  if (!userId) return res.status(401).json({ error: "Connectez-vous pour utiliser le correcteur IA." });
+  if (tooMany(userId)) return res.status(429).json({ error: "Trop de requêtes. Patientez quelques minutes." });
 
   let body = req.body;
   if (typeof body === "string") { try { body = JSON.parse(body); } catch { body = {}; } }

@@ -28,9 +28,10 @@ const AI = (() => {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 25000);
     try {
+      const token = await Sync.token(); // prouve au serveur qu'on est connecté
       const r = await fetch("/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + (token || "") },
         body: JSON.stringify(payload),
         signal: ctrl.signal
       });
@@ -60,5 +61,11 @@ const AI = (() => {
     return call({ mode: "placement", answers });
   }
 
-  return { check, chat, evaluate, get available() { return available; } };
+  return {
+    check, chat, evaluate,
+    // Le correcteur est utilisable : serveur prêt ET utilisateur connecté
+    get available() { return !!available && Sync.signedIn; },
+    // Le serveur est prêt (même si l'utilisateur n'est pas connecté)
+    get serverOk() { return !!available; }
+  };
 })();
